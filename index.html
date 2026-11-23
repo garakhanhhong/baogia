@@ -106,6 +106,7 @@ section.new{animation:pop .28s ease both}
 <button class="go alt" onclick="prev()">Xem trước</button>
 <button class="go" onclick="exp()">Xuất Excel</button>
 <button class="go alt" onclick="expPdf()">Xuất PDF</button>
+<button class="go alt" onclick="NewQuote(this)">Phiếu mới</button>
 <input id="fn" placeholder="Tên file" oninput="fnEdited=true;$('fn2').value=this.value" style="flex:1 1 100%"><div id="msg"></div>
 </div></div>
 <script>
@@ -211,7 +212,7 @@ function totals(){let t=0;const st=R.map(a=>a.reduce((s,x)=>s+(x.n.trim()?x.q*x.
  const p=+$('vat').value,vt=Math.round(t*p/100);return{st,t,p,vt,f:t+vt};}
 function calc(){const T=totals();
  R.forEach((a,i)=>{const e=$('st'+i);if(e)e.textContent=T.st[i]?fmt(T.st[i]):'';a.forEach((x,j)=>{const o=$(`a${i}_${j}`);if(o)o.textContent=x.q*x.r?fmt(x.q*x.r):'';});});
- $('tt').textContent=fmt(T.f);$('vl').textContent=T.p?`Tổng thanh toán (đã gồm VAT ${T.p}%)`:'Tổng cộng (chưa VAT)';$('wd').textContent=T.f?words(T.f):'';}
+ $('tt').textContent=fmt(T.f);$('vl').textContent=T.p?`Tổng thanh toán (đã gồm VAT ${T.p}%)`:'Tổng cộng (chưa VAT)';$('wd').textContent=T.f?words(T.f):'';saveSoon();}
 async function exp(){
  const m={set textContent(t){$('msg').textContent=t;$('pm').textContent=t;}};m.textContent='';
  try{
@@ -274,6 +275,24 @@ async function exp(){
 let fnEdited=false;function defName(){const d=v('ngay').split('-'),dm=d.length==3?d[2]+'-'+d[1]:'',b=VU('bks').replace(/[^A-Z0-9-]+/g,'');return [b,dm].filter(Boolean).join('-')||'DU-TOAN';}
 function autoFn(){if(fnEdited)return;const s=defName();$('fn').value=s;$('fn2').value=s;}
 const ST=s=>String(s).normalize('NFC').split('').map(c=>c.normalize('NFD').replace(/[\u0300-\u036f]/g,'')).join('').replace(/đ/g,'d').replace(/Đ/g,'D').toUpperCase();
+/*DRAFT*/const DK='baogia.draft.v1',FIDS=['kg','so','ngay','ten','bks','loai','nsx','dc','mst','lx','dt','vat','grp','bsec','bulk','fn'];
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+let svT=null,nqT=null;
+function saveNow(){try{const f={};FIDS.forEach(id=>{const e=$(id);if(e)f[id]=e.value;});localStorage.setItem(DK,JSON.stringify({f,R,uid,fe:fnEdited}));}catch(e){}}
+function saveSoon(){clearTimeout(svT);svT=setTimeout(saveNow,300);}
+function restore(){try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(!d)return;
+ FIDS.forEach(id=>{const e=$(id);if(e&&d.f&&d.f[id]!=null)e.value=d.f[id];});
+ if(Array.isArray(d.R)&&d.R.length==S.length)d.R.forEach((a,i)=>{R[i]=a;});
+ uid=Math.max(uid,d.uid||1);fnEdited=!!d.fe;if(fnEdited)$('fn2').value=$('fn').value;}catch(e){}}
+function initSave(){if(document.addEventListener){document.addEventListener('input',saveSoon);document.addEventListener('change',saveSoon);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow();});}
+ if(window.addEventListener)window.addEventListener('pagehide',saveNow);}
+function NewQuote(btn){if(btn.dataset.ask!=='1'){btn.dataset.ask='1';btn.textContent='Xóa hết phiếu?';clearTimeout(nqT);nqT=setTimeout(()=>{btn.dataset.ask='';btn.textContent='Phiếu mới';},4000);return;}
+ clearTimeout(nqT);btn.dataset.ask='';btn.textContent='Phiếu mới';
+ try{localStorage.removeItem(DK);}catch(e){}
+ ['kg','so','ten','bks','loai','nsx','dc','mst','lx','dt','bulk','fn','fn2','bmsg'].forEach(id=>{const e=$(id);if(e){e.value='';e.textContent='';}});
+ $('vat').value='0';$('grp').value='1';$('bsec').value='auto';$('ngay').value=today();
+ R.forEach((a,i)=>{R[i]=[];});fnEdited=false;ask=-1;grpUi();autoFn();draw();}
+/*ENDDRAFT*/
 const XL='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 async function saveBlob(blob,name,m,title){const file=new File([blob],name,{type:blob.type});let done=false;
  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:title||name});done=true;}catch(e){if(e&&e.name=='AbortError'){m.textContent='Đã hủy.';return false;}}}
@@ -343,7 +362,7 @@ function DragStart(e,i){if(dragging)return;e.preventDefault();dragging=true;
   setTimeout(()=>{const ord=[];[...box.children].forEach(k=>{if(k===ph)ord.push(+row.dataset.j);else if(k!==row)ord.push(+k.dataset.j);});
    ph.remove();dragging=false;if(ord.some((q,k)=>q!==k))R[i]=ord.map(k=>R[i][k]);draw();},170);};
  h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);raf=requestAnimationFrame(loop);}
-$('ngay').value=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);autoFn();
+$('ngay').value=today();restore();initSave();autoFn();
 grpUi();draw();
 </script>
 </body>
