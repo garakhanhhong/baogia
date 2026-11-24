@@ -72,6 +72,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .ck{width:13px;height:25px;border:solid #16a34a;border-width:0 6px 6px 0;transform:rotate(45deg);margin:0 auto 10px}
 @keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
 section.new{animation:pop .28s ease both}
+.undo{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:8px 10px 8px 16px;box-shadow:0 8px 24px rgba(0,0,0,.35);display:flex;gap:12px;align-items:center;max-width:92vw;font-size:14px}
+.undo[hidden]{display:none}.undo button{background:none;border:0;color:var(--ac);font:inherit;font-weight:700;padding:8px 10px}
 </style>
 </head>
 <body>
@@ -100,6 +102,7 @@ section.new{animation:pop .28s ease both}
 <p class="hint" id="bmsg" style="margin:8px 0 0"></p></div>
 <div id="secs"></div>
 </main>
+<div id="undo" class="undo" hidden><span id="undoTxt"></span><button onclick="Undo()">Hoàn tác</button></div>
 <div id="pv" hidden><div class="pvh"><button class="x" onclick="$('pv').hidden=true">← Quay lại chỉnh sửa</button><input id="fn2" placeholder="Tên file" oninput="fnEdited=true;$('fn').value=this.value" style="flex:1 1 150px"><button class="go" onclick="exp()">Xuất Excel</button><button class="go alt" onclick="expPdf()">Xuất PDF</button><span id="pm"></span></div><div id="pvb"></div></div>
 <div class="bar"><div>
 <div class="tot"><small id="vl">Tổng cộng</small><strong id="tt">0</strong> VND<small id="wd"></small></div>
@@ -133,7 +136,11 @@ const cnt=i=>R[i].filter(x=>x.n.trim()||x.p||x.u||x.t||x.r).length;
 const vis=i=>R[i].length>0;
 function Tab(m){mode=m;ask=-1;draw();}
 function On(i){off[i]=false;ask=-1;if(!R[i].length)R[i].push(blank());draw();}
-function Off(i){if(cnt(i)&&ask!==i){ask=i;draw();return;}if(i==3)R[3].forEach(x=>{if(x.lk)unlink(x);});R[i]=[];off[i]=true;ask=-1;draw();}
+function Off(i){if(cnt(i)&&ask!==i){ask=i;draw();return;}
+ const rows=R[i],lks=[];if(i==3)R[3].forEach(x=>{if(x.lk){const k=R[6].findIndex(y=>y.id===x.lk&&!y.tch);if(k>=0)lks.push([k,R[6][k]]);unlink(x);}});
+ R[i]=[];off[i]=true;ask=-1;
+ if(rows.length)pushUndo('Đã xóa cả nhóm',()=>{R[i]=rows.concat(R[i]);lks.forEach(([k,y])=>R[6].splice(Math.min(k,R[6].length),0,y));draw();});
+ draw();}
 function head(){const hid=S.map((s,i)=>i).filter(i=>off[i]&&(mode=='full'||MAIN.includes(i)));
  return `<div class="tabs"><button class="${mode=='simple'?'on':''}" onclick="Tab('simple')">Đơn giản</button><button class="${mode=='full'?'on':''}" onclick="Tab('full')">Đầy đủ</button></div>`
  +(hid.length?`<div class="chips">${hid.map(i=>`<button class="chip" onclick="On(${i})">+ ${esc(S[i].split(' (')[0])}</button>`).join('')}</div>`:'');}
@@ -154,7 +161,16 @@ function draw(){
  if(document.querySelectorAll)document.querySelectorAll('#secs textarea.nm').forEach(ag);seenSec=new Set(S.map((s,i)=>i).filter(vis));calc();}
 function Add(i){ask=-1;R[i].push(blank());draw();}
 function unlink(x){const k=R[6].findIndex(y=>y.id===x.lk&&!y.tch);if(k>=0)R[6].splice(k,1);}
-function Del(i,j){ask=-1;if(i==3&&R[3][j].lk)unlink(R[3][j]);R[i].splice(j,1);draw();}
+let undoSt=[],utT=null;
+function pushUndo(label,fn){undoSt.push({label,fn});if(undoSt.length>20)undoSt.shift();showUndo(label);}
+function showUndo(t){$('undoTxt').textContent=t;$('undo').hidden=false;clearTimeout(utT);utT=setTimeout(()=>{$('undo').hidden=true;},8000);}
+function Undo(){const u=undoSt.pop();if(!u)return;u.fn();
+ if(undoSt.length)showUndo('Đã hoàn tác. Còn '+undoSt.length+' thao tác');else{$('undoTxt').textContent='Đã hoàn tác';clearTimeout(utT);utT=setTimeout(()=>{$('undo').hidden=true;},1200);}}
+function Del(i,j){ask=-1;const row=R[i][j];let lk=null,k6=-1;
+ if(i==3&&row.lk){const k=R[6].findIndex(y=>y.id===row.lk&&!y.tch);if(k>=0){lk=R[6][k];k6=k;}unlink(row);}
+ R[i].splice(j,1);
+ pushUndo('Đã xóa 1 dòng',()=>{R[i].splice(Math.min(j,R[i].length),0,row);if(lk)R[6].splice(Math.min(k6,R[6].length),0,lk);draw();});
+ draw();}
 let bulkMode=false;
 function parsePrice(t){t=String(t).toLowerCase().replace(/,/g,'.');let m;
  if(m=t.match(/^(\d+(?:\.\d+)?)(k|nghin|ng)$/))return Math.round(parseFloat(m[1])*1e3);
@@ -284,7 +300,7 @@ function restore(){try{const d=JSON.parse(localStorage.getItem(DK)||'null');if(!
  FIDS.forEach(id=>{const e=$(id);if(e&&d.f&&d.f[id]!=null)e.value=d.f[id];});
  if(Array.isArray(d.R)&&d.R.length==S.length)d.R.forEach((a,i)=>{R[i]=a;});
  uid=Math.max(uid,d.uid||1);fnEdited=!!d.fe;if(fnEdited)$('fn2').value=$('fn').value;}catch(e){}}
-function initSave(){if(document.addEventListener){document.addEventListener('input',saveSoon);document.addEventListener('change',saveSoon);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow();});}
+function initSave(){if(document.addEventListener){document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&String(e.key).toLowerCase()=='z'&&!/^(INPUT|TEXTAREA|SELECT)$/.test((e.target&&e.target.tagName)||'')&&undoSt.length){e.preventDefault();Undo();}});document.addEventListener('input',saveSoon);document.addEventListener('change',saveSoon);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow();});}
  if(window.addEventListener)window.addEventListener('pagehide',saveNow);}
 function NewQuote(btn){if(btn.dataset.ask!=='1'){btn.dataset.ask='1';btn.textContent='Xóa hết phiếu?';clearTimeout(nqT);nqT=setTimeout(()=>{btn.dataset.ask='';btn.textContent='Phiếu mới';},4000);return;}
  clearTimeout(nqT);btn.dataset.ask='';btn.textContent='Phiếu mới';
@@ -295,7 +311,8 @@ function NewQuote(btn){if(btn.dataset.ask!=='1'){btn.dataset.ask='1';btn.textCon
 /*ENDDRAFT*/
 const XL='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 async function saveBlob(blob,name,m,title){const file=new File([blob],name,{type:blob.type});let done=false;
- if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:title||name});done=true;}catch(e){if(e&&e.name=='AbortError'){m.textContent='Đã hủy.';return false;}}}
+ const mob=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1);
+ if(mob&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:title||name});done=true;}catch(e){if(e&&e.name=='AbortError'){m.textContent='Đã hủy.';return false;}}}
  if(!done){const u=URL.createObjectURL(file),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);}
  return true;}
 function shareText(){const b=VU('bks');return b?'Báo giá '+b:'Báo giá';}
